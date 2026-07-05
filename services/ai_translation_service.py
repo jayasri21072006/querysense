@@ -6,6 +6,12 @@ import json
 from pydantic import BaseModel
 from services.intent_engine import parse_intent, QueryIntent
 from services.rag_service import RAGService
+from services.nlu_service import NLUPipeline
+from services.prompt_templates import (
+    COGNITIVE_CORE_SYSTEM_PROMPT,
+    build_runtime_prompt,
+    build_repair_prompt,
+)
 from sqlglot import exp, parse
 try:
     from google import genai
@@ -196,13 +202,33 @@ def _infer_render_manifest(user_prompt: str) -> dict:
 
 
 def _parse_translation_payload(raw_output: str, user_prompt: str, fallback_sql: str) -> dict:
+    default_payload = {
+        "thought_process": "I am translating the request into a safe, schema-aware query.",
+        "sql_query": fallback_sql,
+        "render_manifest": _infer_render_manifest(user_prompt),
+        "human_summary": "I’m pulling the relevant records and presenting them in a concise, readable view.",
+        "intent": "SHOW_DATA",
+        "confidence_score": 0.8,
+        "entities": {},
+        "rewritten_query": user_prompt,
+        "query_plan": {
+            "intent": "SHOW_DATA",
+            "entities": {},
+            "filters": [],
+            "aggregations": [],
+            "grouping": [],
+            "sorting": [],
+            "visualization": "table",
+            "required_tables": [],
+            "required_joins": []
+        },
+        "suggested_followups": [
+            "Show recent database transactions",
+            "Show totals grouped by categories"
+        ]
+    }
     if not raw_output:
-        return {
-            "thought_process": "I am translating the request into a safe, schema-aware query.",
-            "sql_query": fallback_sql,
-            "render_manifest": _infer_render_manifest(user_prompt),
-            "human_summary": "I’m pulling the relevant records and presenting them in a concise, readable view.",
-        }
+        return default_payload
 
     cleaned = raw_output.strip()
     cleaned = re.sub(r"^```(?:json|jsonc|sql)?\s*", "", cleaned, flags=re.IGNORECASE)
@@ -221,18 +247,25 @@ def _parse_translation_payload(raw_output: str, user_prompt: str, fallback_sql: 
         render_manifest = payload.get("render_manifest") or _infer_render_manifest(user_prompt)
         if not isinstance(render_manifest, dict):
             render_manifest = _infer_render_manifest(user_prompt)
-        return {
-            "thought_process": payload.get("thought_process") or "I am translating the request into a safe, schema-aware query.",
+        
+        # Merge payload values with default values
+        res = {
+            "thought_process": payload.get("thought_process") or default_payload["thought_process"],
             "sql_query": sql_query,
             "render_manifest": render_manifest,
-            "human_summary": payload.get("human_summary") or "I’m presenting the requested data in a concise, readable view.",
+            "human_summary": payload.get("human_summary") or default_payload["human_summary"],
+            "intent": payload.get("intent") or default_payload["intent"],
+            "confidence_score": payload.get("confidence_score") if "confidence_score" in payload else default_payload["confidence_score"],
+            "entities": payload.get("entities") if "entities" in payload else default_payload["entities"],
+            "rewritten_query": payload.get("rewritten_query") or default_payload["rewritten_query"],
+            "query_plan": payload.get("query_plan") if "query_plan" in payload else default_payload["query_plan"],
+            "suggested_followups": payload.get("suggested_followups") or default_payload["suggested_followups"]
         }
+        return res
 
     return {
-        "thought_process": "I am translating the request into a safe, schema-aware query.",
-        "sql_query": str(raw_output or fallback_sql),
-        "render_manifest": _infer_render_manifest(user_prompt),
-        "human_summary": "I’m presenting the requested data in a concise, readable view.",
+        **default_payload,
+        "sql_query": str(raw_output or fallback_sql)
     }
 
 
@@ -393,6 +426,12 @@ class TranslatedSQL(str):
         thought_process="",
         human_summary="",
         render_manifest=None,
+        intent="SHOW_DATA",
+        confidence_score=0.8,
+        entities=None,
+        rewritten_query="",
+        query_plan=None,
+        suggested_followups=None,
     ):
         obj = super().__new__(cls, val)
         obj.skip_limit = skip_limit
@@ -402,6 +441,12 @@ class TranslatedSQL(str):
         obj.thought_process = thought_process
         obj.human_summary = human_summary
         obj.render_manifest = render_manifest or {"visualization_type": "table", "x_axis": "", "y_axis": ""}
+        obj.intent = intent
+        obj.confidence_score = confidence_score
+        obj.entities = entities or {}
+        obj.rewritten_query = rewritten_query
+        obj.query_plan = query_plan or {}
+        obj.suggested_followups = suggested_followups or []
         return obj
 
 class SQLTranslatorService:
@@ -416,18 +461,30 @@ class SQLTranslatorService:
         self.rag_service = RAGService(max_chunks=5)
 
     @retry(wait=wait_fixed(5), stop=stop_after_attempt(3), retry=retry_if_exception(is_retryable_error), reraise=True)
-    async def _generate_content_with_retry(self, prompt: str):
+    async def _generate_content_with_retry(self, user_turn: str, use_system_instruction: bool = True):
+        """Call Gemini with the cognitive system instruction wired as system_instruction."""
         if not self.client:
-            # No API key configured; raise service unavailable exception to trigger fallback mechanisms
             raise AIServiceUnavailableException("Google API key not configured.")
+        config_kwargs = dict(
+            temperature=0.1,
+            max_output_tokens=2048,
+        )
+        if use_system_instruction:
+            config_kwargs["system_instruction"] = COGNITIVE_CORE_SYSTEM_PROMPT
         return await self.client.aio.models.generate_content(
-            model=self.model_name, contents=prompt,
-            config=types.GenerateContentConfig(temperature=0.0, max_output_tokens=150)
+            model=self.model_name,
+            contents=user_turn,
+            config=types.GenerateContentConfig(**config_kwargs),
         )
 
-    async def _do_translate(self, prompt: str):
-        response = await self._generate_content_with_retry(prompt)
-        return response.text.strip().replace("```sql", "").replace("```", "").strip()
+    async def _do_translate(self, user_turn: str, use_system_instruction: bool = True):
+        """Run generation and strip accidental markdown fences from the output."""
+        response = await self._generate_content_with_retry(user_turn, use_system_instruction)
+        raw = response.text.strip()
+        # Strip any accidental markdown fencing the model may add
+        raw = raw.replace("```json", "").replace("```sql", "").replace("```", "")
+        raw = re.sub(r"^json\s*", "", raw, flags=re.IGNORECASE)
+        return raw.strip()
 
     async def translate(
         self,
@@ -436,6 +493,7 @@ class SQLTranslatorService:
         conn = None,
         schema_catalog: list[dict] | None = None,
         history_context: dict | None = None,
+        session_memory_logs: str = "",
     ) -> tuple[str, bool]:
         """Translates natural language prompts into optimized SQLite queries.
 
@@ -535,15 +593,17 @@ class SQLTranslatorService:
                 "- Do NOT add a LIMIT clause; the system optimizer applies one automatically."
             )
 
-            prompt = build_sql_generation_prompt(
+            # Build the user-turn using the unified runtime prompt template.
+            # This injects USER_PROMPT, RETRIEVED_SCHEMA_CONTEXT, and SESSION_MEMORY_LOGS
+            # while COGNITIVE_CORE_SYSTEM_PROMPT is sent as the Gemini system_instruction.
+            prompt = build_runtime_prompt(
                 user_prompt=user_prompt,
                 schema_context=schema_context,
-                retrieved_context=retrieved_context.get("context_text", ""),
-                history_context=history_context,
+                memory_logs=session_memory_logs,
             )
 
             try:
-                ai_sql = await self.breaker.call(self._do_translate, prompt)
+                ai_sql = await self.breaker.call(self._do_translate, prompt, True)
                 payload = _parse_translation_payload(ai_sql, user_prompt, intent_sql)
                 sql_query = payload.get("sql_query") or intent_sql
                 if not _looks_like_safe_select(sql_query):
@@ -599,34 +659,17 @@ class SQLTranslatorService:
             return parse_intent(user_prompt).to_sql()
 
         schema_context = schema_context or ""
-        limit_instruction = (
-            "- The user requested all rows, so do not add a LIMIT clause."
-            if skip_limit else
-            "- Keep the result concise and add LIMIT only if necessary."
+        # Use build_repair_prompt from prompt_templates for consistent formatting
+        prompt = build_repair_prompt(
+            user_prompt=user_prompt,
+            broken_sql=broken_sql,
+            error_message=error_message,
+            schema_context=schema_context,
         )
-        prompt = f"""You are repairing a SQLite SELECT query.
-
-Database Schema:
-{schema_context}
-
-Original user request:
-{user_prompt}
-
-Broken SQL:
-{broken_sql}
-
-SQLite error:
-{error_message}
-
-Requirements:
-- Output only a single valid SQLite SELECT statement.
-- Do not add comments or markdown.
-- Use only columns that exist in the schema.
-- Preserve the user's intent.
-{limit_instruction}
-SQL:"""
-
-        repaired = await self.breaker.call(self._do_translate, prompt)
+        # Repair prompts use a simple system instruction (no JSON contract)
+        repaired = await self.breaker.call(self._do_translate, prompt, False)
+        # Strip any SQL fences the model may add
+        repaired = re.sub(r"```(?:sql)?\s*", "", repaired).replace("```", "").strip()
         if not _looks_like_safe_select(repaired):
             return parse_intent(user_prompt).to_sql()
         return repaired

@@ -47,7 +47,7 @@ echo [INFO] Pushing code to GitHub...
 echo (A login window may appear. Sign in to your GitHub account to complete the push.)
 git push -u origin main
 
-if %ERRORLEVEL% eq 0 (
+if %ERRORLEVEL% == 0 (
     echo.
     echo [SUCCESS] Code successfully pushed to https://github.com/jayasri21072006/querysense
 ) else (

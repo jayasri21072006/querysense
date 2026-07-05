@@ -21,7 +21,7 @@ from services.ai_translation_service import (
 )
 from services.rag_service import RAGService
 import services.db_service as db_service
-from services.memory_service import MemoryService
+from services.memory_service import MemoryService, save_context_interaction, get_context_history
 from services.visualization_service import VisualizationService
 from services.intent_engine import classify_visualization
 from services.planner_service import (
@@ -824,6 +824,9 @@ async def process_dashboard_query(
     )
 
     # 2. Process the query through the standard translation pipeline
+    # Inject the authenticated email so the inner handler can build a
+    # properly scoped memory key (email::session_id).
+    payload["_user_email"] = email
     response = await process_natural_language_query(payload, x_admin_token)
 
     # 3. Build the assistant message and determine steering status
@@ -1205,12 +1208,23 @@ async def process_natural_language_query(payload: dict, x_admin_token: str | Non
                 f"{schema_context}\n\nRetrieved RAG Context:\n{retrieved_context['context_text']}"
             )
 
+        # ── STEP 2: Pull persistent session memory from query_sense.db ──────
+        # Build the compound key used by the new SQLite memory functions.
+        # Format: "email::session_id"  (email comes from the JWT via current_user)
+        _email_for_mem = payload.get("_user_email", "") or ""
+        _session_key_for_mem = (
+            f"{_email_for_mem}::{session_id}" if _email_for_mem else session_id
+        )
+        session_memory_logs: str = get_context_history(_session_key_for_mem, limit=3)
+
+        # ── STEP 3+4: Pass prompt + RAG context + memory logs to Gemini ─────
         raw_sql, skip_limit = await ai_service.translate(
             augmented_prompt,
             schema_context=schema_context,
             conn=conn,
             schema_catalog=table_catalog,
             history_context=history_context,
+            session_memory_logs=session_memory_logs,
         )
 
         autonomous_data = getattr(raw_sql, "data", None)
@@ -1304,6 +1318,7 @@ async def process_natural_language_query(payload: dict, x_admin_token: str | Non
         )
 
         if results:
+            # Legacy in-memory save (keeps build_history_context() working)
             memory_service.save_interaction(
                 session_id,
                 user_prompt,
@@ -1311,6 +1326,13 @@ async def process_natural_language_query(payload: dict, x_admin_token: str | Non
                 generated_sql=sql,
                 api_key=payload.get("api_key") or payload.get("x_api_key") or None,
                 connection_url=connection_string,
+            )
+            # Persistent SQLite save — Step 6 of the architectural spec
+            save_context_interaction(
+                session_key=_session_key_for_mem,
+                user_prompt=user_prompt,
+                sql=sql,
+                human_summary=human_summary or insight_summary or "",
             )
 
         message = autonomous_explanation if wants_text and autonomous_explanation else ""
