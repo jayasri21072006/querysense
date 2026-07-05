@@ -1,0 +1,44 @@
+{
+  "dashboard::sqlitecloud://cgqr0nnavk.g2.sqlite.cloud:8860/querysense.db?apikey=ydM40N4iFRe3KchJO1yzCGifBFj0GTZFQAn96BWA3nA": [
+    {
+      "role": "assistant_sql",
+      "content": "SELECT * FROM orders;"
+    },
+    {
+      "role": "user",
+      "content": "Analyze trends and summarize insights for vector tale"
+    },
+    {
+      "role": "assistant",
+      "content": "SELECT u.full_name, o.order_date, o.quantity FROM users AS u JOIN orders AS o ON u.id = o.user_id;"
+    },
+    {
+      "role": "assistant_sql",
+      "content": "SELECT u.full_name, o.order_date, o.quantity FROM users AS u JOIN orders AS o ON u.id = o.user_id;"
+    },
+    {
+      "role": "user",
+      "content": "Analyze trends and summarize insights for"
+    },
+    {
+      "role": "assistant",
+      "content": "SELECT u.full_name, o.order_date, o.quantity FROM users AS u JOIN orders AS o ON u.id = o.user_id;"
+    },
+    {
+      "role": "assistant_sql",
+      "content": "SELECT u.full_name, o.order_date, o.quantity FROM users AS u JOIN orders AS o ON u.id = o.user_id;"
+    },
+    {
+      "role": "user",
+      "content": "shoa all rows of order table"
+    },
+    {
+      "role": "assistant",
+      "content": "SELECT u.full_name, o.order_date, o.quantity FROM users AS u JOIN orders AS o ON u.id = o.user_id;"
+    },
+    {
+      "role": "assistant_sql",
+      "content": "SELECT u.full_name, o.order_date, o.quantity FROM users AS u JOIN orders AS o ON u.id = o.user_id;"
+    }
+  ]
+}
