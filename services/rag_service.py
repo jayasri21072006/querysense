@@ -26,6 +26,28 @@ class RAGService:
     def retrieve(self, user_prompt: str, schema_catalog: list[dict[str, Any]] | None = None, history_context: dict | None = None) -> dict[str, Any]:
         schema_catalog = schema_catalog or []
         history_context = history_context or {}
+        
+        # Pass the full schema for small databases (< 20 tables) to prevent over-filtering
+        if len(schema_catalog) < 20:
+            schema_blocks = []
+            for table in schema_catalog:
+                table_name = str(table.get("name", ""))
+                columns = table.get("columns", [])
+                col_desc = [f"{col.get('name')} {col.get('type') or 'TEXT'}" for col in columns]
+                schema_blocks.append(f"Table '{table_name}': {', '.join(col_desc)}")
+            
+            relational_hints = """
+Explicit Foreign Key Relationships:
+- orders.user_id references users.id
+- orders.product_id references products.id
+"""
+            context_text = "\n".join(schema_blocks) + "\n" + relational_hints
+            return {
+                "chunks": schema_blocks,
+                "context_text": context_text,
+                "used_history": False,
+            }
+
         query_tokens = self._tokenize(user_prompt)
         chunks: list[tuple[int, str]] = []
 
@@ -68,4 +90,4 @@ class RAGService:
             "chunks": [chunk for _, chunk in selected],
             "context_text": context_text,
             "used_history": bool(history_context.get("last_table_name")),
-        }
+        }

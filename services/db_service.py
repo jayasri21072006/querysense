@@ -232,9 +232,18 @@ async def execute_query(conn, sql: str) -> Tuple[List[Dict], Dict]:
 
     try:
         cursor = conn.execute(sql)
-        columns = [desc[0] for desc in cursor.description] if cursor.description else []
+        
+        # Check if rows are returned as dictionaries already or need zip
         rows = cursor.fetchall()
-        results = [dict(zip(columns, row)) for row in rows]
+        results = []
+        if rows:
+            if isinstance(rows[0], dict):
+                results = list(rows)
+            elif hasattr(rows[0], "keys"):
+                results = [dict(row) for row in rows]
+            else:
+                columns = [desc[0] for desc in cursor.description] if getattr(cursor, 'description', None) else [f"col_{i}" for i in range(len(rows[0]))]
+                results = [dict(zip(columns, row)) for row in rows]
     except Exception as e:
         status = "FAILED"
         error_detail = str(e)

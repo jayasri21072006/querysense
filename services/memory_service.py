@@ -39,14 +39,16 @@ from typing import Any
 # Helpers
 # ---------------------------------------------------------------------------
 
-def _db_path() -> str:
-    """Resolve the absolute path to query_sense.db."""
+def _db_path(storage_path: str | None = None) -> str:
+    """Resolve the absolute path to the SQLite memory database."""
+    if storage_path:
+        return os.path.abspath(storage_path)
     return os.path.join(os.getcwd(), "query_sense.db")
 
 
-def _get_conn() -> sqlite3.Connection:
+def _get_conn(storage_path: str | None = None) -> sqlite3.Connection:
     """Open a short-lived connection to the local SQLite database."""
-    conn = sqlite3.connect(_db_path())
+    conn = sqlite3.connect(_db_path(storage_path))
     conn.row_factory = sqlite3.Row
     # Ensure the chat_conversations table exists (idempotent)
     conn.execute("""
@@ -90,6 +92,7 @@ def save_context_interaction(
     user_prompt: str,
     sql: str,
     human_summary: str = "",
+    storage_path: str | None = None,
 ) -> None:
     """
     Persist one full interaction (user turn + assistant turn) into
@@ -106,7 +109,7 @@ def save_context_interaction(
     assistant_content = human_summary or sql or ""
 
     try:
-        conn = _get_conn()
+        conn = _get_conn(storage_path)
         conn.execute(
             "INSERT INTO chat_conversations "
             "(email, session_id, role, message_content) VALUES (?, ?, 'user', ?)",
@@ -128,7 +131,7 @@ def save_context_interaction(
             pass
 
 
-def get_context_history(session_key: str, limit: int = 3) -> str:
+def get_context_history(session_key: str, limit: int = 3, storage_path: str | None = None) -> str:
     """
     Retrieve the last `limit` assistant turns for the given session and
     return them as a formatted text block suitable for injection into the
@@ -142,7 +145,7 @@ def get_context_history(session_key: str, limit: int = 3) -> str:
     email, session_id = _parse_session_key(session_key)
 
     try:
-        conn = _get_conn()
+        conn = _get_conn(storage_path)
         rows = conn.execute(
             """
             SELECT u.message_content AS user_msg,
@@ -213,7 +216,7 @@ class MemoryService:
     def _load_from_db(self) -> None:
         """Pre-populate the in-memory sessions dict from query_sense.db."""
         try:
-            conn = _get_conn()
+            conn = _get_conn(self.storage_path)
             rows = conn.execute(
                 "SELECT email, session_id, role, message_content, generated_sql "
                 "FROM chat_conversations ORDER BY id ASC"
@@ -225,7 +228,7 @@ class MemoryService:
         for row in rows:
             email      = row["email"]      or "anonymous"
             session_id = row["session_id"] or "default"
-            scope      = f"{email}::{session_id}"
+            scope      = self._scope_key(session_id)
             if scope not in self.sessions:
                 self.sessions[scope] = []
             entry: dict[str, Any] = {
@@ -251,12 +254,7 @@ class MemoryService:
         api_key: str | None = None,
         connection_url: str | None = None,
     ) -> str:
-        parts = [session_id or "default"]
-        if api_key:
-            parts.append(api_key)
-        if connection_url:
-            parts.append(connection_url)
-        return "::".join(parts)
+        return session_id or "default"
 
     # ── legacy public methods ───────────────────────────────────────────────
 
@@ -292,7 +290,14 @@ class MemoryService:
             for entry in history[-(self.max_history * 2):]
             if entry.get("content")
         ]
-        return {"prior_turns": prior_turns}
+        last_table_name = None
+        for entry in reversed(history):
+            if entry.get("role") == "assistant_sql" and entry.get("content"):
+                m = re.search(r"\bFROM\s+([a-zA-Z_][a-zA-Z0-9_]*)\b", entry["content"], re.IGNORECASE)
+                if m and m.group(1).lower() not in ["sqlite_master", "sqlite_schema"]:
+                    last_table_name = m.group(1)
+                    break
+        return {"prior_turns": prior_turns, "last_table_name": last_table_name}
 
     def save_interaction(
         self,
@@ -322,4 +327,5 @@ class MemoryService:
             user_prompt=user_prompt,
             sql=generated_sql or "",
             human_summary=assistant_message,
+            storage_path=self.storage_path,
         )

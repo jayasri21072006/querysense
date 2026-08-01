@@ -13,6 +13,15 @@ from typing import Any, List, Dict
 
 # Complete synonym mappings from objectives
 SYNONYM_DICT: dict[str, str] = {
+    "tasbles": "tables",
+    "tasble": "table",
+    "tabels": "tables",
+    "tabel": "table",
+    "tabes": "tables",
+    "tbls": "tables",
+    "tbl": "table",
+    "iuser": "user",
+    "iusers": "users",
     "buyer": "customers",
     "buyers": "customers",
     "client": "customers",
@@ -54,6 +63,112 @@ SYNONYM_DICT: dict[str, str] = {
     "cheapest": "lowest price",
 }
 
+
+COLUMN_SYNONYMS: dict[str, list[str]] = {
+    "name": ["full_name", "product_name", "name", "tblname", "colname"],
+    "names": ["full_name", "product_name", "name", "tblname", "colname"],
+    "user": ["user_id", "full_name", "users"],
+    "users": ["user_id", "full_name", "users"],
+    "product": ["product_name", "product_id", "products"],
+    "products": ["product_name", "product_id", "products"],
+    "price": ["price", "amount", "total_amount"],
+    "cost": ["price", "amount", "total_amount"],
+    "date": ["order_date", "created_at", "timestamp", "last_login"],
+    "dates": ["order_date", "created_at", "timestamp", "last_login"],
+    "time": ["order_date", "created_at", "timestamp", "last_login"],
+    "login": ["last_login"],
+    "logins": ["last_login"],
+    "country": ["country", "shipping_country"],
+    "countries": ["country", "shipping_country"],
+    "qty": ["quantity"],
+    "quantity": ["quantity"],
+    "quantities": ["quantity"],
+}
+
+
+def find_best_matching_column(candidate: str, columns: list[str]) -> str | None:
+    """Find the best column match for a fuzzy/misspelled column string candidate."""
+    if not candidate or not columns:
+        return None
+
+    cand_norm = candidate.lower().strip()
+    cand_clean = re.sub(r"[^a-z0-9]", "", cand_norm)
+    cand_singular = cand_clean.rstrip("s") if len(cand_clean) > 3 else cand_clean
+
+    # Direct synonym lookup
+    if cand_norm in COLUMN_SYNONYMS or cand_singular in COLUMN_SYNONYMS:
+        syn_targets = COLUMN_SYNONYMS.get(cand_norm) or COLUMN_SYNONYMS.get(cand_singular, [])
+        for target in syn_targets:
+            for col in columns:
+                if col.lower() == target or target in col.lower():
+                    return col
+
+    best_col = None
+    best_score = 0.0
+
+    from difflib import SequenceMatcher
+
+    for col in columns:
+        col_norm = col.lower().strip()
+        col_clean = re.sub(r"[^a-z0-9]", "", col_norm)
+
+        if cand_norm == col_norm or cand_clean == col_clean or cand_singular == col_clean:
+            return col
+
+        if (cand_clean and (cand_clean in col_clean or col_clean in cand_clean)) or \
+           (cand_singular and (cand_singular in col_clean or col_clean in cand_singular)):
+            score = 0.85
+        else:
+            score = SequenceMatcher(None, cand_clean, col_clean).ratio()
+
+        if score > best_score and score >= 0.35:
+            best_score = score
+            best_col = col
+
+    return best_col
+
+
+def extract_sorting_from_prompt(prompt: str, schema_catalog: list[dict], target_tables: list[str]) -> list[dict]:
+    """Extract column sorting requirements from prompt, with fuzzy column matching."""
+    lower = prompt.lower().strip()
+    if not any(k in lower for k in ["sort", "sorted", "order by", "ordered by", "rank by"]):
+        return []
+
+    available_columns = []
+    columns_to_table = {}
+    for table in schema_catalog:
+        if not target_tables or table["name"] in target_tables:
+            for col in table.get("columns", []):
+                col_name = col["name"]
+                available_columns.append(col_name)
+                columns_to_table[col_name] = table["name"]
+
+    direction = "DESC" if any(d in lower for d in ["desc", "descending", "highest", "largest", "most"]) else "ASC"
+
+    # Match pattern: sort / sorted / order by <candidate>
+    match = re.search(
+        r"\b(?:sort|sorted|order|ordered|rank)\s+(?:the\s+)?(?:[a-zA-Z0-9_]+\s+)?(?:table|tables\s+)?by\s+([a-zA-Z0-9_\s]+)",
+        lower,
+    )
+    if match:
+        raw_candidate = match.group(1).strip()
+        matched_col = find_best_matching_column(raw_candidate, available_columns)
+        if matched_col:
+            tname = columns_to_table.get(matched_col)
+            col_ref = f"{tname}.{matched_col}" if tname else matched_col
+            return [{"column": col_ref, "direction": direction, "raw": matched_col}]
+
+    # Fallback if user asked "sorted <table_name> tables" without explicit "by <column>"
+    if target_tables and available_columns:
+        id_col = next(
+            (c for c in available_columns if c.lower() in ["id", f"{target_tables[0]}_id"]),
+            available_columns[0],
+        )
+        tname = columns_to_table.get(id_col, target_tables[0])
+        return [{"column": f"{tname}.{id_col}", "direction": direction, "raw": id_col}]
+
+    return []
+
 INTENTS = [
     "SHOW_DATA", "COUNT", "SUM", "AVERAGE", "MAXIMUM", "MINIMUM", "TOP_K", "BOTTOM_K",
     "COMPARISON", "TREND", "TIME_SERIES", "PERCENTAGE", "GROUPING", "RANKING", "FILTERING",
@@ -71,6 +186,29 @@ def resolve_synonyms(text: str) -> str:
         if wl in SYNONYM_DICT:
             result = re.sub(rf"\b{word}\b", SYNONYM_DICT[wl], result, flags=re.IGNORECASE)
     return result
+
+
+def _contains_pronoun_reference(text: str) -> bool:
+    return bool(re.search(r"\b(them|those|these|it|that|ones|same|previous result|last query|same customer|that one|these ones)\b", text, re.IGNORECASE))
+
+
+def _rewrite_ambiguous_query(prompt: str, normalized: str, intent: str, entities: dict[str, list[Any]]) -> str:
+    lower = normalized.lower()
+    if any(term in lower for term in ["most expensive", "highest price", "highest value", "expensive", "costly"]):
+        return "Find customers with the highest purchase value."
+    if any(term in lower for term in ["who bought", "bought", "purchased", "ordered"]):
+        return "Find customers who made purchases."
+    if "best products" in lower or "best item" in lower:
+        return "Find the top-selling products by revenue."
+    if "premium" in lower and ("show" in lower or "display" in lower):
+        return "Show premium customers from the previous result."
+    if "same" in lower or "previous result" in lower or "last query" in lower:
+        return f"Reapply the previous result context to {normalized.strip()}"
+    if intent in {"COUNT", "SUM", "AVERAGE", "MAXIMUM", "MINIMUM", "TOP_K", "BOTTOM_K"}:
+        return f"{normalized.strip()}"
+    if entities.get("price_ranges"):
+        return f"Find high-value records matching the requested price range."
+    return normalized.strip().rstrip(".")
 
 
 def parse_date_expression(text: str, base_date: date | None = None) -> dict[str, str | None]:
@@ -327,6 +465,7 @@ def parse_entities_locally(text: str, schema_catalog: list[dict] | None = None) 
         "quantities": [],
         "ratings": [],
         "ids": [],
+        "customer_segments": [],
     }
 
     lower = text.lower()
@@ -348,6 +487,12 @@ def parse_entities_locally(text: str, schema_catalog: list[dict] | None = None) 
     for cur in currencies:
         if re.search(rf"\b{cur}\b", lower):
             entities["currencies"].append(cur.upper())
+
+    # Customer segments and premium logic
+    if re.search(r"\bpremium\b", lower):
+        entities["customer_segments"].append("premium")
+    if re.search(r"\b(expensive|most expensive|highest price|costly)\b", lower):
+        entities["price_ranges"].append(["expensive", None])
 
     # Order Statuses
     statuses = ["pending", "delivered", "cancelled", "returned"]
@@ -445,8 +590,7 @@ class NLUPipeline:
         entities = parse_entities_locally(normalized, self.schema)
 
         # 4. Conversational Memory: Pronoun & context continuity resolution
-        # Inherit filters and tables from last query if pronouns are detected
-        pronoun_detected = bool(re.search(r"\b(them|those|these|it|that|same customer|previous result|last query)\b", prompt, re.IGNORECASE))
+        pronoun_detected = _contains_pronoun_reference(prompt)
         inherited_filters = []
         inherited_tables = []
 
@@ -464,12 +608,15 @@ class NLUPipeline:
                 where_match = re.search(r"WHERE\s+(.*?)(?:\s+GROUP\s+BY|\s+ORDER\s+BY|\s+LIMIT|\s*$)", last_sql, re.IGNORECASE)
                 if where_match:
                     inherited_filters.append(where_match.group(1))
-                
+
                 # Extract FROM and JOIN tables
                 tables_found = re.findall(r"\b(?:FROM|JOIN)\s+([a-zA-Z_][a-zA-Z0-9_]*)\b", last_sql, re.IGNORECASE)
                 for t in tables_found:
                     if not t.lower() in ["on", "as", "select", "join", "left", "inner"]:
                         inherited_tables.append(t)
+
+        if pronoun_detected and history_context and not inherited_filters:
+            inherited_filters.append("1 = 1")
 
         # 5. Schema Mapping: Resolve tables dynamically from the schema catalog
         tables_in_catalog = [t["name"] for t in self.schema]
@@ -496,6 +643,21 @@ class NLUPipeline:
             if it in tables_in_catalog and it not in target_tables:
                 target_tables.append(it)
 
+        # Fallback to last active table from conversational history if prompt doesn't specify a table
+        if not target_tables and history_context:
+            last_table = history_context.get("last_table_name")
+            if not last_table:
+                prior_turns = history_context.get("prior_turns") or []
+                for turn in reversed(prior_turns):
+                    content = turn.get("content", "")
+                    if turn.get("role") == "assistant_sql" and content:
+                        m = re.search(r"\bFROM\s+([a-zA-Z_][a-zA-Z0-9_]*)\b", content, re.IGNORECASE)
+                        if m and m.group(1).lower() not in ["sqlite_master", "sqlite_schema"]:
+                            last_table = m.group(1)
+                            break
+            if last_table and last_table in tables_in_catalog:
+                target_tables.append(last_table)
+
         # Default mapping logic if still empty
         if not target_tables:
             has_users = "users" in tables_in_catalog
@@ -505,7 +667,7 @@ class NLUPipeline:
                 target_tables.append("customers" if has_customers else ("users" if has_users else "customers"))
             if "product" in normalized.lower() or "item" in normalized.lower() or "category" in normalized.lower():
                 target_tables.append("products")
-            if "order" in normalized.lower() or "purchase" in normalized.lower():
+            if "order" in normalized.lower() or "purchase" in normalized.lower() or "revenue" in normalized.lower() or "sales" in normalized.lower():
                 target_tables.append("orders")
             if "supplier" in normalized.lower() or "vendor" in normalized.lower():
                 target_tables.append("suppliers" if "suppliers" in tables_in_catalog else "supplier")
@@ -530,15 +692,15 @@ class NLUPipeline:
 
         if any(term in lower_prompt for term in ["how many", "count", "number of", "total count"]):
             intent_scores["COUNT"] += 0.90
-        if any(term in lower_prompt for term in ["sum", "total revenue", "total sales", "total spend", "total amount"]):
+        if any(term in lower_prompt for term in ["sum", "total revenue", "total sales", "total spend", "total amount", "revenue", "sales"]):
             intent_scores["SUM"] += 0.95
         if any(term in lower_prompt for term in ["average", "avg", "mean"]):
             intent_scores["AVERAGE"] += 0.95
-        if any(term in lower_prompt for term in ["maximum", "highest", "biggest", "most"]):
-            intent_scores["MAXIMUM"] += 0.85
-        if any(term in lower_prompt for term in ["minimum", "lowest", "least", "cheapest"]):
+        if any(term in lower_prompt for term in ["maximum", "highest", "biggest", "most expensive", "highest price", "top value"]):
+            intent_scores["MAXIMUM"] += 0.90
+        if any(term in lower_prompt for term in ["minimum", "lowest", "least", "cheapest", "lowest price"]):
             intent_scores["MINIMUM"] += 0.85
-        if any(term in lower_prompt for term in ["top ", "first ", "best "]):
+        if any(term in lower_prompt for term in ["top ", "first ", "best ", "top-selling", "top selling"]):
             intent_scores["TOP_K"] += 0.90
         if any(term in lower_prompt for term in ["bottom ", "worst ", "lowest "]):
             intent_scores["BOTTOM_K"] += 0.90
@@ -565,7 +727,7 @@ class NLUPipeline:
             intent_scores["CORRELATION"] += 0.90
         if any(term in lower_prompt for term in ["visualize", "chart", "graph", "pie", "bar", "line"]):
             intent_scores["VISUALIZATION"] += 0.95
-        if any(term in lower_prompt for term in ["insight", "insights", "observations", "findings"]):
+        if any(term in lower_prompt for term in ["insight", "insights", "observations", "findings", "why", "explain"]):
             intent_scores["BUSINESS_INSIGHT"] += 0.90
 
         # Find best matching intent
@@ -577,6 +739,9 @@ class NLUPipeline:
             intent = "SHOW_DATA"
             confidence = 0.50
 
+        # Extract sorting specs using fuzzy column matching
+        sorting_specs = extract_sorting_from_prompt(prompt, self.schema, target_tables)
+
         # 7. Formulate Query Plan
         plan = {
             "intent": intent,
@@ -584,11 +749,17 @@ class NLUPipeline:
             "filters": [],
             "aggregations": [],
             "grouping": [],
-            "sorting": [],
+            "sorting": sorting_specs,
             "visualization": "table",
             "required_tables": target_tables,
             "required_joins": list(joins),
         }
+
+        # Check for row entry limits (e.g. "1 st entry", "1st row", "first entry")
+        if re.search(r"\b(1\s*st|first|1)\s+(?:entry|row|record)\b", lower_prompt):
+            plan["limit"] = 1
+            if 1 not in plan["entities"].get("quantities", []):
+                plan["entities"].setdefault("quantities", []).append(1)
 
         # Date filters integration
         if date_info.get("start_date") or date_info.get("end_date"):
@@ -649,12 +820,13 @@ class NLUPipeline:
             elif "heatmap" in lower_prompt:
                 plan["visualization"] = "heatmap"
 
+        rewritten_query = _rewrite_ambiguous_query(prompt, normalized, intent, entities)
         return {
             "intent": intent,
             "confidence_score": confidence,
             "entities": entities,
             "date_bounds": date_info,
             "query_plan": plan,
-            "rewritten_query": normalized,
+            "rewritten_query": rewritten_query,
             "pronoun_detected": pronoun_detected,
         }

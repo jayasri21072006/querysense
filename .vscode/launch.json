@@ -1,6 +1,7 @@
 {
     "version": "0.2.0",
     "configurations": [
+    
         {
             "name": "▶ Run QuerySense (port 8001)",
             "type": "python",
@@ -13,4 +14,4 @@
             "console": "integratedTerminal"
         }
     ]
-}
+}

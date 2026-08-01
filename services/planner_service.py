@@ -9,24 +9,25 @@ from typing import Any
 _SCHEMA_PATTERNS = re.compile(
     r"\b(what tables|table structure|show structure|describe columns|columns?|relationships?|schema|"
     r"catalog|metadata|what exists|available tables|show tables|show table|list tables|list table|"
-    r"show all tables|show me the tables|show me the columns|what columns|which tables|table names|"
+    r"fetch tables|fetch table|fetch all tables|fetch all table|fetch tasbles|fetch all tasbles|fetch all the tasbles|"
+    r"show all tables|show all tasbles|show me the tables|show me the columns|what columns|which tables|table names|"
     r"tables names|table info|database tables|list columns|show columns|table details|tables details|"
-    r"show full|show details|show schema|list schema)\b",
+    r"show full|show details|show schema|list schema|tasbles|tabels|tbls)\b",
     re.IGNORECASE,
 )
 
 _SCHEMA_INTENT_PATTERNS = re.compile(
-    r"\b(table|tables|column|columns|schema|structure|details|metadata)\b",
+    r"\b(table|tables|column|columns|schema|structure|details|metadata|tasbles|tabels|tbls)\b",
     re.IGNORECASE,
 )
 
 _SCHEMA_ACTION_PATTERNS = re.compile(
-    r"\b(show|list|describe|inspect|view|find|what|which)\b",
+    r"\b(show|list|describe|inspect|view|find|what|which|fetch|get)\b",
     re.IGNORECASE,
 )
 
 _DATA_QUERY_PATTERNS = re.compile(
-    r"\b(count|sum|total|avg|average|join|where|group|order by|having|limit|top|most|least|highest|lowest|filter|compare|trend|row|rows|record|records|data)\b",
+    r"\b(count|sum|total|avg|average|join|where|group|order by|sorted|sort|rank|having|limit|top|most|least|highest|lowest|filter|compare|trend|row|rows|record|records|data|entry|entries|first|last|1st|2nd|3rd|sample|example|st|nd|rd|th)\b",
     re.IGNORECASE,
 )
 
@@ -55,14 +56,19 @@ _BUSINESS_INSIGHT_PATTERNS = re.compile(
 def classify_response_mode(prompt: str) -> str:
     """Classify the request into one of the platform response modes."""
     lower = prompt.lower()
+    
+    # Direct row retrieval indicators take precedence over schema exploration
+    if re.search(r"\b(entry|entries|1st|2nd|3rd|first|last|sample|example|row|rows|record|records|sorted|sort\s+by|order\s+by|\d+\s*(?:st|nd|rd|th))\b", lower):
+        return "data_retrieval"
+
     explicit_table_request = re.search(r"\b(show|display|view|get)\s+(?:the\s+)?([a-zA-Z_][\w]*)\s+table\b", lower)
     if explicit_table_request:
         return "data_retrieval"
-    if re.search(r"\b(show|list|display|view|get)\s+(?:the\s+)?(?:table|tables|columns?|schema|structure)\b", lower):
-        return "schema_exploration"
     if _SCHEMA_PATTERNS.search(lower) and not _DATA_QUERY_PATTERNS.search(lower):
         return "schema_exploration"
     if _SCHEMA_INTENT_PATTERNS.search(lower) and _SCHEMA_ACTION_PATTERNS.search(lower) and not _DATA_QUERY_PATTERNS.search(lower):
+        return "schema_exploration"
+    if re.search(r"\b(show|list|display|view|get|fetch)\s+(?:the\s+)?(?:table|tables|columns?|schema|structure|tasbles)\b", lower) and not _DATA_QUERY_PATTERNS.search(lower):
         return "schema_exploration"
     if _WRITE_PATTERNS.search(lower):
         return "data_modification"

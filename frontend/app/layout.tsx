@@ -13,8 +13,8 @@ const spaceGrotesk = Space_Grotesk({
 });
 
 export const metadata: Metadata = {
-  title: "QuerySense | Secure Gateway",
-  description: "Context-aware NLU database gateway with secure user authentication and live schema introspection.",
+  title: "QuerySense | AI Database Intelligence Platform",
+  description: "QuerySense is an enterprise AI analytics platform with intent-aware data insights, explainability, and intelligent query workflows.",
 };
 
 export default function RootLayout({

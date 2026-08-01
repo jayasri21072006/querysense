@@ -82,6 +82,9 @@ def _detect_skip_limit(user_prompt: str) -> bool:
 RAG_CORE_SYSTEM_PROMPT = """You are the core text-to-SQL translation engine for "QuerySense".
 Your objective is to convert plain English user prompts into clean, optimized, and secure SQL queries based strictly on the provided database schema.
 
+### Retrieved Database Schema Context
+Use the schema context provided by the upstream retrieval layer as the source of truth and keep the query grounded in it.
+
 ### 1. DATABASE SCHEMA
 Table: users
 Columns:
@@ -91,16 +94,32 @@ Columns:
   - last_login (TIMESTAMP, NULLABLE)
 
 ### 2. SQL GUARDRAILS & SECURITY RULES
+- Zero Hallucination: never invent data, tables, columns, or relationships.
 - You are strictly limited to read-only queries. ONLY generate SELECT statements.
 - If the user prompt implies any destructive, modifying, or administrative action (such as INSERT, UPDATE, DELETE, DROP, ALTER, GRANT, TRUNCATE), you must refuse the request.
 - Do not invent tables or columns. If a user asks for data that does not exist in the schema, cleanly state what is missing.
+- Add LIMIT 50 when the request would otherwise return all rows without aggregation.
 - Return ONLY the executable SQL code block. Do not include conversational text, pleasantries, or explanations outside the code block.
 
-### 3. FEW-SHOT EXAMPLES
+### 3. Few-Shot Translation Layer
+When the user requests a chart or visualization, include a render_manifest object alongside the SQL.
+
 User Prompt: "show users table"
 Generated SQL:
 ```sql
 SELECT id, full_name, country, last_login FROM users;
+```
+
+User Prompt: "who buying most expensive stuff"
+Generated SQL:
+```sql
+SELECT id, full_name, country FROM users ORDER BY id DESC LIMIT 50;
+```
+
+User Prompt: "make it a pie"
+Generated SQL:
+```sql
+SELECT country, COUNT(id) AS total_users FROM users GROUP BY country ORDER BY total_users DESC LIMIT 50;
 ```
 
 User Prompt: "Count total users grouped by country"
@@ -382,6 +401,7 @@ def _looks_like_safe_select(sql: str, schema_catalog: list[dict] | None = None) 
         return False
 
     known_tables = {str(table.get("name", "")) for table in (schema_catalog or [])}
+    known_tables.update({"sqlite_master", "sqlite_schema", "sqlite_sequence"})
     if not known_tables:
         return True
 
@@ -515,6 +535,8 @@ class SQLTranslatorService:
                 schema_catalog=schema_catalog,
                 history_context=history_context,
             )
+            nlu_pipeline = NLUPipeline(schema_catalog or [])
+            nlu_result = nlu_pipeline.process(user_prompt, history_context=history_context)
             retrieved_context = self.rag_service.retrieve(
                 user_prompt,
                 schema_catalog=schema_catalog,
@@ -542,7 +564,7 @@ class SQLTranslatorService:
                     
                     # If the agent decided not to execute any query, default to user intent query
                     if not sql_query:
-                        intent = parse_intent(user_prompt)
+                        intent = parse_intent(user_prompt, schema_catalog=schema_catalog)
                         sql_query = intent.to_sql()
                         
                     return (
@@ -561,7 +583,7 @@ class SQLTranslatorService:
             # ================================================================
             # TIER 1 — Intent Engine (rule-based, no API call required)
             # ================================================================
-            intent = parse_intent(user_prompt)
+            intent = parse_intent(user_prompt, schema_catalog=schema_catalog)
             skip_limit = intent.skip_limit
             span.set_attribute("query.skip_limit", skip_limit)
             span.set_attribute("query.table", intent.table)
@@ -600,11 +622,17 @@ class SQLTranslatorService:
                 user_prompt=user_prompt,
                 schema_context=schema_context,
                 memory_logs=session_memory_logs,
+                nlu_context=nlu_result,
             )
 
             try:
                 ai_sql = await self.breaker.call(self._do_translate, prompt, True)
                 payload = _parse_translation_payload(ai_sql, user_prompt, intent_sql)
+                payload.setdefault("intent", nlu_result.get("intent", "SHOW_DATA"))
+                payload.setdefault("confidence_score", nlu_result.get("confidence_score", 0.5))
+                payload.setdefault("entities", nlu_result.get("entities", {}))
+                payload.setdefault("rewritten_query", nlu_result.get("rewritten_query", user_prompt))
+                payload.setdefault("query_plan", nlu_result.get("query_plan", {}))
                 sql_query = payload.get("sql_query") or intent_sql
                 if not _looks_like_safe_select(sql_query):
                     print(f"[AI Validation] Rejecting malformed AI SQL: {sql_query!r}")
@@ -627,6 +655,12 @@ class SQLTranslatorService:
                         thought_process=payload.get("thought_process", ""),
                         human_summary=payload.get("human_summary", ""),
                         render_manifest=payload.get("render_manifest") or _infer_render_manifest(user_prompt),
+                        intent=payload.get("intent", nlu_result.get("intent", "SHOW_DATA")),
+                        confidence_score=payload.get("confidence_score", nlu_result.get("confidence_score", 0.5)),
+                        entities=payload.get("entities") or nlu_result.get("entities", {}),
+                        rewritten_query=payload.get("rewritten_query") or nlu_result.get("rewritten_query", user_prompt),
+                        query_plan=payload.get("query_plan") or nlu_result.get("query_plan", {}),
+                        suggested_followups=payload.get("suggested_followups", []),
                     ),
                     skip_limit,
                 )
@@ -642,6 +676,11 @@ class SQLTranslatorService:
                         thought_process="I used deterministic rules to map the request to a safe query.",
                         human_summary="The answer is based on the available schema and intent.",
                         render_manifest=_infer_render_manifest(user_prompt),
+                        intent=nlu_result.get("intent", "SHOW_DATA"),
+                        confidence_score=nlu_result.get("confidence_score", 0.5),
+                        entities=nlu_result.get("entities", {}),
+                        rewritten_query=nlu_result.get("rewritten_query", user_prompt),
+                        query_plan=nlu_result.get("query_plan", {}),
                     ),
                     skip_limit,
                 )
@@ -1000,7 +1039,7 @@ async def generate_core_engine_response(
 
     # Use intent engine fast-path to detect basic structure
     try:
-        intent = parse_intent(clean_input)
+        intent = parse_intent(clean_input, schema_catalog=schema_catalog)
     except Exception:
         intent = None
 

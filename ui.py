@@ -31,9 +31,11 @@ GLOBAL_STYLES = r"""
     margin: 0;
     min-height: 100%;
     background:
-      radial-gradient(circle at top left, rgba(118, 167, 255, 0.20), transparent 30%),
-      radial-gradient(circle at top right, rgba(124, 247, 212, 0.16), transparent 24%),
-      linear-gradient(180deg, #07101d 0%, #09111f 42%, #04070d 100%);
+      radial-gradient(circle at 10% 20%, rgba(118, 167, 255, 0.25), transparent 40%),
+      radial-gradient(circle at 90% 80%, rgba(124, 247, 212, 0.2), transparent 40%),
+      radial-gradient(circle at 50% 50%, rgba(200, 100, 255, 0.08), transparent 60%),
+      linear-gradient(135deg, #050a12 0%, #0a1324 50%, #02050a 100%);
+    background-attachment: fixed;
     color: var(--text);
     font-family: var(--font);
   }
@@ -44,11 +46,12 @@ GLOBAL_STYLES = r"""
     inset: 0;
     pointer-events: none;
     background-image:
-      linear-gradient(rgba(255,255,255,0.02) 1px, transparent 1px),
-      linear-gradient(90deg, rgba(255,255,255,0.02) 1px, transparent 1px);
-    background-size: 42px 42px;
-    mask-image: radial-gradient(circle at center, black 50%, transparent 92%);
-    opacity: 0.45;
+      linear-gradient(rgba(255,255,255,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255,255,255,0.03) 1px, transparent 1px);
+    background-size: 60px 60px;
+    mask-image: radial-gradient(circle at center, black 40%, transparent 85%);
+    opacity: 0.6;
+    z-index: 0;
   }
 
   a { color: inherit; }
@@ -69,12 +72,14 @@ GLOBAL_STYLES = r"""
     position: relative;
     width: 100%;
     max-width: 1440px;
-    background: linear-gradient(180deg, rgba(17, 29, 52, 0.82), rgba(8, 16, 29, 0.92));
-    border: 1px solid var(--border);
-    box-shadow: var(--shadow);
-    backdrop-filter: blur(22px);
+    background: linear-gradient(145deg, rgba(16, 26, 45, 0.65), rgba(7, 12, 22, 0.85));
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    box-shadow: 0 40px 100px -20px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+    backdrop-filter: blur(35px);
+    -webkit-backdrop-filter: blur(35px);
     border-radius: var(--radius-xl);
     overflow: hidden;
+    z-index: 1;
   }
 
   .auth-card {
@@ -219,12 +224,14 @@ GLOBAL_STYLES = r"""
   .btn {
     border: 0;
     border-radius: 999px;
-    padding: 13px 18px;
-    color: #041018;
-    background: linear-gradient(135deg, var(--accent), #aafedc);
+    padding: 14px 22px;
+    color: #020812;
+    background: linear-gradient(135deg, #4df1c0, #00d2ff);
+    box-shadow: 0 4px 15px rgba(77, 241, 192, 0.3), inset 0 -2px 0 rgba(0, 0, 0, 0.15);
     font-weight: 800;
+    letter-spacing: 0.02em;
     cursor: pointer;
-    transition: transform 0.2s ease, filter 0.2s ease;
+    transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
   }
 
   .btn:hover { transform: translateY(-1px); filter: brightness(1.03); }
@@ -457,6 +464,62 @@ GLOBAL_STYLES = r"""
     white-space: pre-wrap;
   }
 
+  .data-table {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    margin-top: 14px;
+    font-size: 0.90rem;
+    font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+    color: #e2e8f0;
+    background: #0f172a;
+    border: 1px solid #334155;
+    border-radius: 6px;
+    overflow: hidden;
+  }
+  
+  .data-table th, .data-table td {
+    padding: 8px 12px;
+    border-right: 1px solid #1e293b;
+    border-bottom: 1px solid #1e293b;
+    text-align: left;
+  }
+
+  .data-table th:last-child, .data-table td:last-child {
+    border-right: none;
+  }
+  
+  .data-table th {
+    background: #1e293b;
+    font-weight: 600;
+    color: #cbd5e1;
+    border-bottom: 2px solid #334155;
+    user-select: none;
+  }
+
+  .data-table tr:nth-child(even) {
+    background: #131c2e;
+  }
+
+  .data-table tr:hover {
+    background: #1e293b !important;
+  }
+
+  /* Workbench row index column styling */
+  .data-table th.row-index, .data-table td.row-index {
+    width: 50px;
+    text-align: center;
+    background: #1e293b;
+    color: #64748b;
+    font-size: 0.85rem;
+    border-right: 2px solid #334155;
+    font-weight: 500;
+  }
+
+  .data-table tr:last-child td {
+    border-bottom: none;
+  }
+
   .assistant-actions {
     display: flex;
     flex-wrap: wrap;
@@ -556,6 +619,91 @@ GLOBAL_STYLES = r"""
     .composer-row {
       grid-template-columns: 1fr;
     }
+  }
+
+  .agent-routing-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: linear-gradient(90deg, rgba(15, 28, 50, 0.6), rgba(10, 20, 38, 0.7));
+    border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+    padding: 14px 30px;
+    backdrop-filter: blur(20px);
+    box-shadow: 0 10px 30px -10px rgba(0,0,0,0.3);
+  }
+
+  .agent-card {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 10px 20px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.04);
+    background: rgba(255, 255, 255, 0.02);
+    opacity: 0.4;
+    transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+    transform: scale(0.98);
+  }
+
+  .agent-card.active {
+    opacity: 1;
+    transform: scale(1.02);
+    background: rgba(255, 255, 255, 0.07);
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255,255,255,0.1);
+  }
+
+  .agent-card.active#agent-query {
+    border-color: rgba(118, 167, 255, 0.3);
+  }
+
+  .agent-card.active#agent-analytics {
+    border-color: rgba(124, 247, 212, 0.3);
+  }
+
+  .agent-status-indicator {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.2);
+    transition: background-color 0.3s ease, box-shadow 0.3s ease;
+  }
+
+  .active#agent-query .agent-status-indicator {
+    background-color: var(--accent-2);
+    box-shadow: 0 0 10px var(--accent-2);
+  }
+
+  .active#agent-analytics .agent-status-indicator {
+    background-color: var(--accent);
+    box-shadow: 0 0 10px var(--accent);
+  }
+
+  .agent-info {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .agent-info strong {
+    font-size: 0.88rem;
+    color: var(--text);
+  }
+
+  .agent-info span {
+    font-size: 0.76rem;
+    color: var(--muted);
+  }
+
+  .agent-routing-connector {
+    color: var(--muted);
+    opacity: 0.25;
+    display: flex;
+    align-items: center;
+  }
+
+  .agent-routing-connector svg {
+    width: 18px;
+    height: 18px;
   }
 </style>
 """
@@ -717,6 +865,27 @@ def render_dashboard_page() -> str:
       </aside>
 
       <section class="workspace">
+        <div class="agent-routing-bar">
+          <div class="agent-card" id="agent-query">
+            <div class="agent-status-indicator"></div>
+            <div class="agent-info">
+              <strong>Query Agent</strong>
+              <span>Optimizes SQL & profiles DDL</span>
+            </div>
+          </div>
+          <div class="agent-routing-connector">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="9 18 15 12 9 6"></polyline>
+            </svg>
+          </div>
+          <div class="agent-card" id="agent-analytics">
+            <div class="agent-status-indicator"></div>
+            <div class="agent-info">
+              <strong>Analytics Agent</strong>
+              <span>Explores data & extracts BI</span>
+            </div>
+          </div>
+        </div>
         <div id="messages" class="messages"></div>
         <form id="composer" class="composer">
           <div class="field">
@@ -739,13 +908,13 @@ def render_dashboard_page() -> str:
           <span class="table-meta">Live results only</span>
         </div>
         <div class="insights-scroll">
-          <div id="insight-card" class="insight-card">
+          <div id="insight-card" class="insight-card" style="display: none;">
             <h4>Overview</h4>
-            <p class="empty-state">Run a query to populate charts and summary metrics.</p>
+            <p class="empty-state"></p>
           </div>
-          <div id="chart-card" class="chart-card">
+          <div id="chart-card" class="chart-card" style="display: none;">
             <h4>Chart</h4>
-            <div id="chart-area" class="empty-state">Charts will appear here when actual results support visualization.</div>
+            <div id="chart-area" class="empty-state"></div>
           </div>
         </div>
       </aside>
@@ -818,16 +987,40 @@ def render_dashboard_page() -> str:
 
     function renderResultPreview(rows) {
       if (!rows || !rows.length) return '<div class="empty-state">No rows returned.</div>';
-      return `
-        <div class="result-preview">
-          ${rows.slice(0, 5).map((row, index) => `
-            <div class="result-row">
-              <strong style="display:block; margin-bottom:6px; color:#eef4ff;">Row ${index + 1}</strong>
-              <div>${escapeHtml(JSON.stringify(row, null, 2))}</div>
-            </div>
-          `).join("")}
-          ${rows.length > 5 ? `<div class="table-meta">Showing first 5 of ${rows.length} live rows.</div>` : ""}
-        </div>`;
+      
+      const keys = Object.keys(rows[0]);
+      const displayRows = rows.slice(0, 50); // limit to 50 for rendering performance
+      
+      let html = '<div class="table-container" style="overflow-x: auto; border-radius: 6px; border: 1px solid #334155;">';
+      html += '<table class="data-table"><thead><tr>';
+      html += '<th class="row-index">#</th>'; // Workbench Row Number header
+      keys.forEach(key => {
+          html += `<th>${escapeHtml(key)}</th>`;
+      });
+      html += '</tr></thead><tbody>';
+      
+      displayRows.forEach((row, idx) => {
+          html += '<tr>';
+          html += `<td class="row-index">${idx + 1}</td>`; // Row index column
+          keys.forEach(key => {
+              let val = row[key];
+              if (val === null) val = 'null';
+              else if (typeof val === 'object') val = JSON.stringify(val);
+              else val = String(val);
+              html += `<td>${escapeHtml(val)}</td>`;
+          });
+          html += '</tr>';
+      });
+      
+      html += '</tbody></table></div>';
+      
+      if (rows.length > 50) {
+          html += `<div class="table-meta" style="margin-top: 8px;">Showing first 50 of ${rows.length} live rows.</div>`;
+      } else {
+          html += `<div class="table-meta" style="margin-top: 8px;">Showing ${rows.length} row${rows.length === 1 ? '' : 's'}.</div>`;
+      }
+      
+      return html;
     }
 
     function appendMessage(role, content, options = {}) {
@@ -872,23 +1065,84 @@ def render_dashboard_page() -> str:
       messages.scrollTop = messages.scrollHeight;
     }
 
+    function updateAgentHighlight(agentName) {
+      const qCard = document.getElementById("agent-query");
+      const aCard = document.getElementById("agent-analytics");
+      
+      qCard.classList.remove("active");
+      aCard.classList.remove("active");
+      
+      if (!agentName) return;
+      
+      const name = agentName.toLowerCase();
+      if (name.includes("query")) {
+        qCard.classList.add("active");
+      } else if (name.includes("analytics")) {
+        aCard.classList.add("active");
+      }
+    }
+
+    function predictAgent(promptText) {
+      const lower = promptText.toLowerCase();
+      const queryKeywords = [
+        "optimize", "explain plan", "performance", "slow", 
+        "index", "indexes", "ddl", "schema", "table structure",
+        "tuning", "efficient", "faster", "query plan", "explain"
+      ];
+      const isQuery = queryKeywords.some(kw => lower.includes(kw));
+      const agent = isQuery ? "Query Agent" : "Analytics Agent";
+      updateAgentHighlight(agent);
+      return agent;
+    }
+
+    async function loadChatHistory() {
+      try {
+        const dbName = connection?.database_name || "sqlite";
+        const email = `${dbName}@querysense.io`;
+        const response = await fetch(`/api/chat/history?session_id=dashboard&email=${encodeURIComponent(email)}`);
+        const data = await response.json();
+        if (data.status === "success" && data.messages) {
+          messages.innerHTML = "";
+          data.messages.forEach((msg) => {
+            const isUser = msg.role === "user";
+            appendMessage(
+              isUser ? "user" : "assistant",
+              msg.message_content,
+              isUser ? { tag: "Prompt" } : { tag: msg.is_steering ? "steering" : "success", sql: msg.generated_sql }
+            );
+          });
+        }
+      } catch (error) {
+        console.warn("Failed to load chat history:", error);
+      }
+    }
+
     function renderOverview(data) {
       const rows = data?.data || [];
       const title = data?.message || data?.insight_summary || (rows.length ? `${rows.length} row${rows.length === 1 ? "" : "s"} returned.` : "No rows returned.");
       const status = data?.status || "success";
-      insightCard.innerHTML = `
-        <h4>Overview</h4>
-        <p class="empty-state">${escapeHtml(title)}</p>
-        <div class="meta-grid">
-          <div class="meta-box"><span>Status</span><strong>${escapeHtml(status)}</strong></div>
-          <div class="meta-box"><span>Rows</span><strong>${rows.length}</strong></div>
-        </div>`;
+      
+      const card = document.getElementById("insight-card");
+      if (data && data.status !== "idle" && data.status !== "clear") {
+        card.style.display = "block";
+        insightCard.innerHTML = `
+          <h4>Overview</h4>
+          <p class="empty-state">${escapeHtml(title)}</p>
+          <div class="meta-grid">
+            <div class="meta-box"><span>Status</span><strong>${escapeHtml(status)}</strong></div>
+            <div class="meta-box"><span>Rows</span><strong>${rows.length}</strong></div>
+          </div>`;
+      } else {
+        card.style.display = "none";
+      }
       renderChart(data?.chart_spec, rows);
     }
 
     function renderChart(spec, rows) {
+      const card = document.getElementById("chart-card");
       if (!spec || !rows || !rows.length) {
-        chartArea.innerHTML = '<div class="empty-state">Charts will appear here when actual query results support visualization.</div>';
+        card.style.display = "none";
+        chartArea.innerHTML = '';
         return;
       }
 
@@ -898,6 +1152,7 @@ def render_dashboard_page() -> str:
       const data = Array.isArray(spec.data) && spec.data.length ? spec.data : rows;
 
       if (type === "bar_chart" && xKey && yKey) {
+        card.style.display = "block";
         const values = data.map((row) => Number(row[yKey]) || 0);
         const max = Math.max(...values, 1);
         const bars = data.map((row, index) => {
@@ -920,6 +1175,7 @@ def render_dashboard_page() -> str:
       }
 
       if (type === "line_chart" && xKey && yKey) {
+        card.style.display = "block";
         const values = data.map((row) => Number(row[yKey]) || 0);
         const max = Math.max(...values, 1);
         const points = values.map((value, index) => {
@@ -948,6 +1204,7 @@ def render_dashboard_page() -> str:
       }
 
       if (type === "pie_chart" && xKey && yKey) {
+        card.style.display = "block";
         const total = data.reduce((sum, row) => sum + (Number(row[yKey]) || 0), 0) || 1;
         let cursor = 0;
         const segments = data.map((row, index) => {
@@ -967,7 +1224,8 @@ def render_dashboard_page() -> str:
         return;
       }
 
-      chartArea.innerHTML = '<div class="empty-state">The query returned results, but they are not chart-friendly enough for a meaningful visualization.</div>';
+      card.style.display = "none";
+      chartArea.innerHTML = '';
     }
 
     async function loadSchema() {
@@ -992,10 +1250,23 @@ def render_dashboard_page() -> str:
       }
     }
 
+    prompt.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" && !event.shiftKey) {
+        event.preventDefault();
+        if (typeof composer.requestSubmit === "function") {
+          composer.requestSubmit();
+        } else {
+          composer.dispatchEvent(new Event("submit", { cancelable: true, bubbles: true }));
+        }
+      }
+    });
+
     composer.addEventListener("submit", async (event) => {
       event.preventDefault();
       const value = prompt.value.trim();
       if (!value) return;
+
+      predictAgent(value);
 
       appendMessage("user", value, { tag: "Prompt" });
       prompt.value = "";
@@ -1012,16 +1283,34 @@ def render_dashboard_page() -> str:
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(apiPayload({ prompt: value, session_id: "dashboard" })),
         });
-        const data = await response.json();
+        let data;
+        try {
+          data = await response.json();
+        } catch (jsonErr) {
+          loading.remove();
+          throw new Error("QuerySense server encountered an error. Please verify your connection string and try again.");
+        }
         loading.remove();
         if (!response.ok || data.status === "error") {
           throw new Error(data.detail || data.message || "Query execution failed.");
         }
+        
+        let displayMessage = data.message || data.insight_summary || "Query completed successfully.";
+        if (data.status === "blocked") {
+          const lowerVal = value.toLowerCase();
+          if (lowerVal.includes("drop") || lowerVal.includes("delete") || lowerVal.includes("truncate") || lowerVal.includes("update") || lowerVal.includes("insert")) {
+            displayMessage = "Hold on! That query violated the database safety guidelines and was blocked to protect your data. I can only run safe read operations.";
+          } else {
+            displayMessage = "I couldn't run that query because the requested tables don't exist in your live database, or it triggered the safety guardrail! Can you rephrase your question to use the tables we actually have?";
+          }
+        }
+
         appendMessage(
           "assistant",
-          data.message || data.insight_summary || "Query completed successfully.",
+          displayMessage,
           { tag: data.status || "success", sql: data.sql_query || data.compiled_sql || "", rows: data.data || [] }
         );
+        updateAgentHighlight(data.agent || predictAgent(value));
         renderOverview(data);
       } catch (error) {
         loading.remove();
@@ -1033,9 +1322,12 @@ def render_dashboard_page() -> str:
 
     clearBtn.addEventListener("click", () => {
       messages.innerHTML = "";
-      renderOverview({ status: "idle", data: [] });
+      document.getElementById("insight-card").style.display = "none";
+      document.getElementById("chart-card").style.display = "none";
+      updateAgentHighlight(null);
     });
 
     loadSchema();
+    loadChatHistory();
     """
     return _page("QuerySense | Dashboard", body, script)

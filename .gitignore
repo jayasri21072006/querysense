@@ -9,6 +9,15 @@ __pycache__/
 *.py[cod]
 *$py.class
 .pytest_cache/
+.querysense_memory.json
+Pause)
+scratch/
+
+# Node / Web
+node_modules/
+.next/
+out/
+.vscode/
 
 # Databases (SQLite, etc.)
 *.db
@@ -29,3 +38,5 @@ __pycache__/
 Thumbs.db
 ehthumbs.db
 Desktop.ini
+.DS_Store
+

@@ -134,16 +134,26 @@ def compile_nlu_plan_to_intent(plan: dict[str, Any], schema_catalog: list[dict] 
         group_by = grouping_cols[0]
         operation = "AGGREGATE"
 
-    # Extract limit from entities (quantities or numbers)
-    entities = plan.get("entities") or {}
-    numbers = entities.get("numbers") or entities.get("quantities") or []
-    if numbers:
-        limit = int(numbers[0])
-    elif intent_type in ("TOP_K", "BOTTOM_K"):
-        limit = 10
+    # Extract limit from plan or entities (quantities or numbers)
+    if plan.get("limit") is not None:
+        limit = plan["limit"]
+    else:
+        entities = plan.get("entities") or {}
+        numbers = entities.get("numbers") or entities.get("quantities") or []
+        if numbers:
+            limit = int(numbers[0])
+        elif intent_type in ("TOP_K", "BOTTOM_K"):
+            limit = 10
 
-    # Add Sorting for Max/Min/Top/Bottom queries
-    if intent_type == "MAXIMUM" or intent_type == "TOP_K":
+    # Add Sorting from NLU plan or for Max/Min/Top/Bottom queries
+    sorting = plan.get("sorting")
+    if sorting and isinstance(sorting, list) and len(sorting) > 0:
+        sort_item = sorting[0]
+        if isinstance(sort_item, dict):
+            order_by = f"{sort_item['column']} {sort_item.get('direction', 'ASC')}"
+        elif isinstance(sort_item, str):
+            order_by = sort_item
+    elif intent_type == "MAXIMUM" or intent_type == "TOP_K":
         metric = "price"
         if schema_catalog:
             for t in schema_catalog:
@@ -168,6 +178,7 @@ def compile_nlu_plan_to_intent(plan: dict[str, Any], schema_catalog: list[dict] 
     filters = plan.get("filters") or []
 
     # Map payment method filter if present
+    entities = plan.get("entities") or {}
     payment_methods = entities.get("payment_method")
     if payment_methods:
         filters.append(f"payment_method = '{payment_methods[0]}'")
@@ -214,6 +225,32 @@ def compile_nlu_plan_to_intent(plan: dict[str, Any], schema_catalog: list[dict] 
 
 def parse_intent(user_prompt: str, schema_catalog: list[dict] | None = None) -> QueryIntent:
     """Parse a natural language prompt into a QueryIntent fallback compiler."""
+    # Fast-path deterministic handler for schema exploration / metadata requests.
+    clean_prompt = user_prompt.lower().strip()
+    schema_exploration_patterns = [
+        r"show\s+all\s+tas?bl(e|es)?",
+        r"show\s+tas?bl(e|es)?",
+        r"list\s+tas?bl(e|es)?",
+        r"fetch\s+(all\s+)?(the\s+)?tas?bl(e|es)?",
+        r"get\s+(all\s+)?(the\s+)?tas?bl(e|es)?",
+        r"what\s+tas?bl(e|es)?\s+(do\s+we\s+have|exist)",
+        r"show\s+schema",
+        r"list\s+schema",
+        r"\btasbles\b",
+        r"\btabels\b",
+    ]
+
+    if any(re.search(pat, clean_prompt) for pat in schema_exploration_patterns):
+        sql = "SELECT name AS table_name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%';"
+        return QueryIntent(
+            table="sqlite_master",
+            operation="SELECT",
+            columns=[],
+            filters=[],
+            raw_override=sql,
+            skip_limit=True,
+        )
+
     pipeline = NLUPipeline(schema_catalog or [])
     nlu_res = pipeline.process(user_prompt)
     return compile_nlu_plan_to_intent(nlu_res["query_plan"], schema_catalog)
@@ -238,3 +275,22 @@ def classify_visualization(prompt: str) -> dict:
         return {"preferred_view": "area_chart", "chart_type": "area_chart", "x_axis": "order_date", "y_axis": "total_value"}
 
     return {"preferred_view": "table", "chart_type": "table", "x_axis": None, "y_axis": None}
+
+
+def route_user_input(user_prompt: str) -> dict:
+    """Route user input to either fast-path (deterministic regex) or slow-path (NLU / LLM)."""
+    clean_input = user_prompt.strip().lower()
+    
+    # 1. Check Fast-Path (Deterministic Regex)
+    if "table" in clean_input and ("show" in clean_input or "list" in clean_input):
+        return {
+            "route": "fast_path",
+            "sql": "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%';"
+        }
+        
+    # 2. Slow-Path Fallback (Force NLU Processing)
+    return {
+        "route": "slow_path",
+        "raw_prompt": user_prompt
+    }
+

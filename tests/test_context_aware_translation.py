@@ -11,6 +11,7 @@ from services.ai_translation_service import (
 from services.planner_service import classify_response_mode
 from services.rag_service import RAGService
 from services.memory_service import MemoryService
+from services.nlu_service import NLUPipeline, parse_date_expression, resolve_synonyms
 
 
 class ContextAwareTranslationTests(unittest.TestCase):
@@ -102,6 +103,34 @@ class ContextAwareTranslationTests(unittest.TestCase):
                 connection_url="sqlite://demo",
             )
             self.assertIn("show me revenue", prompt)
+
+    def test_detects_business_intent_with_confidence(self):
+        pipeline = NLUPipeline(self.schema_catalog)
+        result = pipeline.process("show me the top customers by revenue")
+        self.assertGreaterEqual(result["confidence_score"], 0.5)
+        self.assertIn(result["intent"], {"SHOW_DATA", "TOP_K", "BUSINESS_INSIGHT", "SUM"})
+
+    def test_extracts_entities_and_rewrites_ambiguous_query(self):
+        pipeline = NLUPipeline(self.schema_catalog)
+        result = pipeline.process("who bought most expensive stuff")
+        self.assertTrue(result["entities"].get("customer_names") or result["entities"].get("countries") or result["entities"].get("price_ranges"))
+        self.assertIn("customers", result["rewritten_query"].lower())
+
+    def test_resolves_synonyms_and_dates(self):
+        self.assertIn("customers", resolve_synonyms("buyers and clients"))
+        parsed = parse_date_expression("last 30 days")
+        self.assertIsNotNone(parsed["start_date"])
+        self.assertIsNotNone(parsed["end_date"])
+
+    def test_context_memory_inherits_previous_results(self):
+        pipeline = NLUPipeline(self.schema_catalog)
+        history_context = {
+            "prior_turns": [
+                {"role": "assistant_sql", "content": "SELECT * FROM orders WHERE status = 'delivered'"}
+            ]
+        }
+        result = pipeline.process("show only premium ones", history_context=history_context)
+        self.assertTrue(result["pronoun_detected"] or result["query_plan"]["filters"])
 
 
 if __name__ == "__main__":

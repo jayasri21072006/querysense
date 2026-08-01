@@ -1,58 +1,53 @@
 @echo off
 echo ===================================================
 echo QuerySense GitHub Pusher
+echo Target Repository: https://github.com/jayasri21072006/querysense
 echo ===================================================
 echo.
 
-:: Check if git is installed
 where git >nul 2>nul
 if %ERRORLEVEL% neq 0 (
-    echo [ERROR] Git is not installed or not in your PATH.
-    echo Please install Git from https://git-scm.com/ and try again.
+    echo [ERROR] Git is not installed or not found in PATH.
+    echo Please install Git from https://git-scm.com/
     pause
     exit /b 1
 )
 
-:: Initialize git if needed
 if not exist ".git" (
     echo [INFO] Initializing Git repository...
     git init
 )
 
-:: Ensure we are on branch 'main'
+echo [INFO] Setting branch to main...
 git branch -M main
 
-:: Configure git remote
-echo [INFO] Setting remote origin...
+echo [INFO] Configuring remote origin...
 git remote remove origin >nul 2>nul
 git remote add origin https://github.com/jayasri21072006/querysense.git
 
-:: Add and commit files
-echo [INFO] Staging files...
+echo [INFO] Staging project files...
 git add .
 
-echo [INFO] Committing files...
-git commit -m "Initial commit of QuerySense"
+echo [INFO] Creating commit...
+git commit -m "Initial commit: QuerySense AI Database Observability & Self-Healing Platform"
 
-echo.
-echo ===================================================
-echo IMPORTANT: Please make sure you have created a repository
-echo named 'querysense' on your GitHub account before continuing.
-echo URL: https://github.com/new
-echo ===================================================
-echo.
-pause
-
-echo [INFO] Pushing code to GitHub...
-echo (A login window may appear. Sign in to your GitHub account to complete the push.)
+echo [INFO] Pushing to GitHub (origin main)...
 git push -u origin main
 
 if %ERRORLEVEL% == 0 (
     echo.
-    echo [SUCCESS] Code successfully pushed to https://github.com/jayasri21072006/querysense
+    echo ===================================================
+    echo [SUCCESS] Code successfully pushed to GitHub!
+    echo URL: https://github.com/jayasri21072006/querysense
+    echo ===================================================
 ) else (
     echo.
-    echo [ERROR] Failed to push code to GitHub. Please check if the repository exists on GitHub and that you are logged in.
+    echo ===================================================
+    echo [NOTICE] If authentication failed or repository does not exist:
+    echo 1. Ensure the repo exists at https://github.com/new (Name: querysense)
+    echo 2. Run: git push -u origin main
+    echo ===================================================
 )
 
 pause
+

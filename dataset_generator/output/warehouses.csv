@@ -1,0 +1,21 @@
+warehouse_id,warehouse_name,country,city
+1,San Francisco Mega Warehouse,USA,San Francisco
+2,Montreal Central Hub,Canada,Montreal
+3,Munich Central Hub,Germany,Munich
+4,Lyon Central Hub,France,Lyon
+5,Birmingham Fulfillment Center,UK,Birmingham
+6,Adelaide Fulfillment Center,Australia,Adelaide
+7,Kyoto Mega Warehouse,Japan,Kyoto
+8,Singapore Mega Warehouse,Singapore,Singapore
+9,Rio de Janeiro Fulfillment Center,Brazil,Rio de Janeiro
+10,Dubai Mega Warehouse,UAE,Dubai
+11,Bologna Logistics Park,Italy,Bologna
+12,Delhi Logistics Park,India,Delhi
+13,Seattle Fulfillment Center,USA,Seattle
+14,Montreal Distribution Center,Canada,Montreal
+15,Frankfurt Central Hub,Germany,Frankfurt
+16,Paris Mega Warehouse,France,Paris
+17,London Central Hub,UK,London
+18,Perth Central Hub,Australia,Perth
+19,Osaka Distribution Center,Japan,Osaka
+20,Singapore Distribution Center,Singapore,Singapore

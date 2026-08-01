@@ -102,3 +102,13 @@ class QueryPayload(BaseModel):
     def resolve_admin_token(self, header_token: str | None = None) -> str | None:
         """Return the admin token from payload or header."""
         return self.admin_token or self.x_admin_token or header_token
+
+
+class QueryRequest(QueryPayload):
+    """Standardized query request body with support for prompt / user_prompt aliases."""
+    
+    @property
+    def user_prompt(self) -> str:
+        return self.prompt
+
+

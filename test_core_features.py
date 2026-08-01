@@ -91,8 +91,45 @@ def test_empty_direct_table_message_is_helpful():
     assert "id" in message
 
 
+def test_senior_sql_summary_generation():
+    from main import generate_senior_sql_summary
+    summary = generate_senior_sql_summary("sort orders by user_id", "SELECT * FROM orders ORDER BY user_id ASC", [{"id": 1, "user_id": 1}], table_name="orders")
+    assert "orders" in summary
+    assert "user_id" in summary
+    assert "pulled the requested data" not in summary.lower()
+
+
 if __name__ == "__main__":
     test_ast_guardrail()
     test_schema_relevance()
     test_semantic_cache()
-    print("core feature smoke tests passed")
+    test_ui_enter_key_submit_handler()
+    test_senior_sql_summary_generation()
+    from tests.test_query_translation_fixes import (
+        test_typo_schema_exploration_classification,
+        test_row_data_retrieval_classification,
+        test_fuzzy_column_name_matching,
+        test_sort_by_misspelled_column,
+        test_sorted_orders_tables_default,
+        test_sort_the_orders_by_user_id_schema_pass,
+        test_conversational_history_sort_by_names,
+        test_show_order_table_direct_query,
+        test_direct_table_query_bypass_logic,
+    )
+    from tests.test_conversational_engine import (
+        test_business_synonyms,
+        test_fuzzy_matching,
+        test_entity_extraction,
+        test_date_understanding,
+        test_multi_turn_context,
+        test_business_insights,
+        test_followup_questions,
+    )
+    test_business_synonyms()
+    test_fuzzy_matching()
+    test_entity_extraction()
+    test_date_understanding()
+    test_multi_turn_context()
+    test_business_insights()
+    test_followup_questions()
+    print("all core feature and conversational SQL engine tests passed successfully!")
